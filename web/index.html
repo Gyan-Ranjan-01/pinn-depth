@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PINN Relative Depth | Physics-Informed Monocular Vision</title>
-  <link rel="stylesheet" href="/css/style.css?v=3.2">
+  <link rel="stylesheet" href="/css/style.css?v=4.1">
 </head>
 <body>
 
@@ -48,10 +48,17 @@
     <!-- Primary Viewer Column -->
     <section class="card viewer-card">
       <div class="card-header">
-        <div class="viewer-view-title">
-          <svg class="tag-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 5px; vertical-align: -1px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
-          Side-by-Side View
+        <div class="tab-nav" role="tablist" aria-label="Viewer Mode">
+          <button class="tab-btn active" id="tab-view-3d" data-view="3d" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            3D Hologram
+          </button>
+          <button class="tab-btn" id="tab-view-2d" data-view="2d" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+            2D Depth Map
+          </button>
         </div>
+
         <div class="toolbar-group">
           <label class="tool-label" for="model-select">Model:</label>
           <select id="model-select" class="select-input">
@@ -59,18 +66,30 @@
             <option value="custom_pinn">ResNet-18 Custom PINN</option>
           </select>
 
-          <label class="tool-label" for="colormap-select">Palette:</label>
-          <select id="colormap-select" class="select-input">
-            <option value="thermal_ironbow" selected>FLIR Thermal Ironbow (Clear Thermal Camera)</option>
-            <option value="thermal_rainbow">FLIR Thermal Rainbow (High-Contrast Thermal)</option>
-            <option value="distinct">Multi-Hue Objects (Yellow &rarr; Magenta &rarr; Cyan)</option>
-            <option value="das_icvgip">Das et al. ICVGIP 2012 (Yellow &rarr; Crimson &rarr; Black)</option>
-            <option value="turbo">Turbo Rainbow</option>
-            <option value="inferno">Inferno</option>
-            <option value="viridis">Viridis</option>
-            <option value="magma">Magma</option>
-            <option value="grayscale">Grayscale</option>
-          </select>
+          <div class="toolbar-group" id="holo-style-wrap">
+            <label class="tool-label" for="holo-mode-select">3D Mode:</label>
+            <select id="holo-mode-select" class="select-input">
+              <option value="mesh" selected>True-Color 3D Relief</option>
+              <option value="points">True-Color Point Cloud</option>
+              <option value="holo_contour">RGB + Holo Contours</option>
+              <option value="pyramid">4&times; Pyramid Hologram</option>
+            </select>
+          </div>
+
+          <div class="toolbar-group" id="palette-wrap" style="display: none;">
+            <label class="tool-label" for="colormap-select">Palette:</label>
+            <select id="colormap-select" class="select-input">
+              <option value="thermal_ironbow" selected>FLIR Thermal Ironbow (Clear Thermal Camera)</option>
+              <option value="thermal_rainbow">FLIR Thermal Rainbow (High-Contrast Thermal)</option>
+              <option value="distinct">Multi-Hue Objects (Yellow &rarr; Magenta &rarr; Cyan)</option>
+              <option value="das_icvgip">Das et al. ICVGIP 2012 (Yellow &rarr; Crimson &rarr; Black)</option>
+              <option value="turbo">Turbo Rainbow</option>
+              <option value="inferno">Inferno</option>
+              <option value="viridis">Viridis</option>
+              <option value="magma">Magma</option>
+              <option value="grayscale">Grayscale</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -118,16 +137,84 @@
             </div>
           </div>
 
-          <!-- Right: Generated Depth Map -->
+          <!-- Right: Generated 3D Hologram / 2D Depth Map -->
           <div class="dual-panel" id="panel-depth-side">
             <div class="dual-panel-header">
               <span class="panel-tag">
                 <svg class="tag-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
-                Predicted Relative Depth
+                <span id="right-panel-title">3D True-Color Hologram</span>
               </span>
-              <span class="panel-hint" id="active-colormap-label">FLIR Thermal Ironbow</span>
+              <div class="panel-header-actions">
+                <span class="panel-hint" id="active-colormap-label">Original RGB &bull; Cursor Rotate</span>
+                <select id="holo-mode-fs" class="select-input holo-fs-mode-select" aria-label="Fullscreen 3D Mode" style="display: none;">
+                  <option value="mesh" selected>True-Color 3D Relief</option>
+                  <option value="points">True-Color Point Cloud</option>
+                  <option value="holo_contour">RGB + Holo Contours</option>
+                  <option value="pyramid">4&times; Pyramid Hologram</option>
+                </select>
+                <button class="btn-mini-icon" id="btn-snapshot-3d" type="button" title="Save 3D hologram snapshot as PNG">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  <span>PNG</span>
+                </button>
+                <button class="btn-mini-icon" id="btn-export-ply" type="button" title="Export true-color 3D mesh (.ply)">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>.PLY</span>
+                </button>
+                <button class="btn-mini-icon" id="btn-expand-3d" type="button" title="Enter Full Screen 3D Hologram (Esc to exit)">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                  <span id="expand-3d-label">Full 3D</span>
+                </button>
+              </div>
             </div>
-            <div class="dual-img-box" id="box-depth">
+
+            <!-- 3D Interactive WebGL Canvas Box -->
+            <div class="holo-canvas-box" id="box-holo">
+              <canvas id="hologram-canvas"></canvas>
+              <div class="holo-hud-top">
+                <span class="holo-hud-pill" id="holo-hud-status">Sky Masked: 0% &bull; 3D Coordinates Ready</span>
+                <div class="holo-hud-controls">
+                  <button class="holo-chip-btn active" id="btn-cursor-rotate" type="button" title="Rotate 3D hologram smoothly by moving your cursor">
+                    Cursor Rotate: ON
+                  </button>
+                  <button class="holo-chip-btn" id="btn-filter-sky" type="button" title="Automatically hide distant sky plane using Koschmieder airlight physics">
+                    Hide Sky: OFF
+                  </button>
+                  <button class="holo-chip-btn active" id="btn-auto-spin" type="button" title="Smoothly oscillate 30° left and 30° right">
+                    Auto-Spin: ON
+                  </button>
+                  <button class="holo-chip-btn" id="btn-reset-cam" type="button" title="Reset camera angle (or double-click canvas)">
+                    Reset
+                  </button>
+                </div>
+              </div>
+              <div class="holo-hud-hint" id="holo-hud-hint">
+                Move cursor to rotate &bull; Drag to orbit 360&deg; &bull; Scroll to zoom &bull; Click object to probe (X, Y, Z)
+              </div>
+            </div>
+
+            <!-- 3D Object Depth Range & Relief Sliders -->
+            <div class="depth-scale-bar-card holo-controls-card" id="holo-controls-card">
+              <div class="holo-slider-row">
+                <label class="holo-slider-label" for="slider-depth-min">Near Cut:</label>
+                <input type="range" id="slider-depth-min" min="0" max="0.85" step="0.02" value="0">
+                <span class="holo-slider-val" id="val-depth-min">0.00</span>
+
+                <label class="holo-slider-label" for="slider-depth-max" style="margin-left:0.4rem;">Object Range Max:</label>
+                <input type="range" id="slider-depth-max" min="0.15" max="1.0" step="0.01" value="1.00">
+                <span class="holo-slider-val" id="val-depth-max">1.00</span>
+              </div>
+              <div class="holo-slider-row">
+                <label class="holo-slider-label" for="slider-relief">3D Relief Depth:</label>
+                <input type="range" id="slider-relief" min="0.4" max="2.4" step="0.05" value="1.15">
+                <span class="holo-slider-val" id="val-relief">1.15&times;</span>
+
+                <span class="holo-fs-coords" id="holo-fs-coords" style="display: none;">Hover object for (X, Y, Z)</span>
+                <span class="holo-mesh-stats" id="holo-mesh-stats">Ready</span>
+              </div>
+            </div>
+
+            <!-- 2D Depth Image Box (Hidden in 3D mode, active in 2D tab) -->
+            <div class="dual-img-box" id="box-depth" style="display: none;">
               <img id="img-depth" src="" alt="Predicted Relative Depth">
               <div class="point-pin point-a-pin" id="pin-a-depth" style="display: none;">A</div>
               <div class="point-pin point-b-pin" id="pin-b-depth" style="display: none;">B</div>
@@ -135,7 +222,7 @@
             </div>
 
             <!-- Interactive Thermal / Depth Spectrum Colorbar (Close vs Distant) -->
-            <div class="depth-scale-bar-card" id="depth-scale-bar-card">
+            <div class="depth-scale-bar-card" id="depth-scale-bar-card" style="display: none;">
               <div class="scale-bar-labels">
                 <span class="scale-near-badge" id="scale-label-left">
                   <span class="scale-dot dot-warm"></span>
@@ -165,11 +252,15 @@
           </div>
         </div>
 
-        <!-- Synchronized Live Depth Readout Bar -->
+        <!-- Synchronized Live Depth & 3D Coordinate Readout Bar -->
         <div class="probe-readout-bar" id="probe-readout">
           <div class="probe-item">
-            <span class="probe-label">Coordinate:</span>
+            <span class="probe-label">Pixel:</span>
             <strong id="probe-coord">-</strong>
+          </div>
+          <div class="probe-item">
+            <span class="probe-label">3D Coord:</span>
+            <strong id="probe-xyz">-</strong>
           </div>
           <div class="probe-item">
             <span class="probe-label">Relative Distance:</span>
@@ -187,7 +278,7 @@
           </div>
 
           <div class="probe-instruction">
-            Hover either image to probe &bull; Click on objects to set <strong>Point A</strong> &amp; <strong>Point B</strong>
+            Move cursor over 3D hologram to rotate &bull; Click either view to set <strong>Point A</strong> &amp; <strong>Point B</strong>
           </div>
         </div>
 
@@ -997,7 +1088,8 @@
     <div>ResNet-18 Encoder &bull; Custom FPN Decoder &bull; Koschmieder Scattering Constraint</div>
   </footer>
 
-  <script src="/js/app.js?v=3.2"></script>
+  <script src="/js/hologram3d.js?v=4.4"></script>
+  <script src="/js/app.js?v=4.4"></script>
 </body>
 </html>
 

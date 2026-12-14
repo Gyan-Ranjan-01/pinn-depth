@@ -21,7 +21,40 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const probeReadout = document.getElementById("probe-readout");
   const probeCoord = document.getElementById("probe-coord");
+  const probeXyz = document.getElementById("probe-xyz");
   const probeVal = document.getElementById("probe-val");
+
+  // 3D Hologram UI Controls
+  const tabView3d = document.getElementById("tab-view-3d");
+  const tabView2d = document.getElementById("tab-view-2d");
+  const panelDepthSide = document.getElementById("panel-depth-side");
+  const holoStyleWrap = document.getElementById("holo-style-wrap");
+  const paletteWrap = document.getElementById("palette-wrap");
+  const holoModeSelect = document.getElementById("holo-mode-select");
+  const holoModeFs = document.getElementById("holo-mode-fs");
+  const holoFsCoords = document.getElementById("holo-fs-coords");
+  const rightPanelTitle = document.getElementById("right-panel-title");
+  const boxHolo = document.getElementById("box-holo");
+  const holoControlsCard = document.getElementById("holo-controls-card");
+  const depthScaleBarCard = document.getElementById("depth-scale-bar-card");
+  const hologramCanvas = document.getElementById("hologram-canvas");
+  const btnSnapshot3d = document.getElementById("btn-snapshot-3d");
+  const btnExportPly = document.getElementById("btn-export-ply");
+  const btnExpand3d = document.getElementById("btn-expand-3d");
+  const expand3dLabel = document.getElementById("expand-3d-label");
+  const btnCursorRotate = document.getElementById("btn-cursor-rotate");
+  const btnFilterSky = document.getElementById("btn-filter-sky");
+  const btnAutoSpin = document.getElementById("btn-auto-spin");
+  const btnResetCam = document.getElementById("btn-reset-cam");
+  const sliderDepthMin = document.getElementById("slider-depth-min");
+  const sliderDepthMax = document.getElementById("slider-depth-max");
+  const sliderRelief = document.getElementById("slider-relief");
+  const valDepthMin = document.getElementById("val-depth-min");
+  const valDepthMax = document.getElementById("val-depth-max");
+  const valRelief = document.getElementById("val-relief");
+  const holoHudStatus = document.getElementById("holo-hud-status");
+  const holoMeshStats = document.getElementById("holo-mesh-stats");
+  const holoHudHint = document.getElementById("holo-hud-hint");
 
   const pinARgb = document.getElementById("pin-a-rgb");
   const pinBRgb = document.getElementById("pin-b-rgb");
@@ -137,6 +170,103 @@ document.addEventListener("DOMContentLoaded", () => {
   let currentData = null;
   let pinMode = true;
   let points = []; // [{x, y, relX, relY, depth}]
+  let activeView = "3d"; // '3d' or '2d'
+  let isExpanded3d = false;
+
+  // Initialize WebGL 3D True-Color Hologram Engine
+  const holoViewer =
+    hologramCanvas && window.Hologram3DViewer
+      ? new window.Hologram3DViewer(hologramCanvas, {
+          onHover3D: (hit) => {
+            handleProbeHover(hit.u, hit.v, true, false);
+          },
+          onClick3D: (hit) => {
+            handlePointSelection(hit.u, hit.v);
+          },
+          onLeave3D: () => {
+            handleProbeLeave(false);
+          },
+          onStatsChange: (st) => {
+            if (holoMeshStats) {
+              holoMeshStats.textContent =
+                st.skyRemovedPct > 0
+                  ? `${st.visiblePoints.toLocaleString()} pts • Sky hidden: ${st.skyRemovedPct}%`
+                  : `${st.visiblePoints.toLocaleString()} pts • Background filled`;
+            }
+          },
+        })
+      : null;
+
+  function setFullscreen3d(enable, syncNative = true) {
+    isExpanded3d = Boolean(enable);
+    if (isExpanded3d && activeView !== "3d") {
+      setViewerMode("3d");
+    }
+    if (panelDepthSide) {
+      panelDepthSide.classList.toggle("holo-fullscreen-active", isExpanded3d);
+    }
+    document.body.classList.toggle("holo-fs-lock", isExpanded3d);
+    if (expand3dLabel) {
+      expand3dLabel.textContent = isExpanded3d ? "Exit Full Screen" : "Full 3D";
+    }
+    if (holoModeFs && holoModeSelect) {
+      holoModeFs.value = holoModeSelect.value;
+    }
+
+    if (syncNative && panelDepthSide) {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (isExpanded3d && !fsEl) {
+        const req = panelDepthSide.requestFullscreen || panelDepthSide.webkitRequestFullscreen;
+        if (req) {
+          Promise.resolve(req.call(panelDepthSide)).catch(() => {});
+        }
+      } else if (!isExpanded3d && fsEl) {
+        const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exitFn) {
+          Promise.resolve(exitFn.call(document)).catch(() => {});
+        }
+      }
+    }
+  }
+
+  function setViewerMode(mode) {
+    activeView = mode === "2d" ? "2d" : "3d";
+    const is3d = activeView === "3d";
+
+    if (tabView3d) tabView3d.classList.toggle("active", is3d);
+    if (tabView2d) tabView2d.classList.toggle("active", !is3d);
+
+    if (holoStyleWrap) holoStyleWrap.style.display = is3d ? "flex" : "none";
+    if (paletteWrap) paletteWrap.style.display = is3d ? "none" : "flex";
+    if (boxHolo) boxHolo.style.display = is3d ? "block" : "none";
+    if (holoControlsCard) holoControlsCard.style.display = is3d ? "flex" : "none";
+    if (boxDepth) boxDepth.style.display = is3d ? "none" : "block";
+    if (depthScaleBarCard) depthScaleBarCard.style.display = is3d ? "none" : "block";
+    if (btnSnapshot3d) btnSnapshot3d.style.display = is3d ? "inline-flex" : "none";
+    if (btnExportPly) btnExportPly.style.display = is3d ? "inline-flex" : "none";
+    if (btnExpand3d) btnExpand3d.style.display = is3d ? "inline-flex" : "none";
+
+    if (!is3d && isExpanded3d) {
+      setFullscreen3d(false, true);
+    }
+
+    if (rightPanelTitle) {
+      rightPanelTitle.textContent = is3d ? "3D True-Color Hologram" : "Predicted Relative Depth";
+    }
+    if (activeColormapLabel) {
+      if (is3d) {
+        const opt = holoModeSelect ? holoModeSelect.options[holoModeSelect.selectedIndex] : null;
+        activeColormapLabel.textContent = `${opt ? opt.text : "Original RGB"} • Cursor Rotate`;
+      } else if (colormapSelect) {
+        const selOpt = colormapSelect.options[colormapSelect.selectedIndex];
+        activeColormapLabel.textContent = selOpt ? selOpt.text.split("(")[0].trim() : "Multi-Hue";
+      }
+    }
+
+    if (holoViewer) {
+      holoViewer.setVisible(is3d);
+    }
+  }
 
   // 1. Fetch Backend Health
   fetch("/health")
@@ -171,8 +301,11 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
   // 3. Load Prediction
-  function loadPrediction() {
-    loadingOverlay.style.display = "flex";
+  function loadPrediction(opts = {}) {
+    const skipHoloReload = Boolean(opts.skipHoloReload);
+    if (!skipHoloReload) {
+      loadingOverlay.style.display = "flex";
+    }
     const formData = new FormData();
 
     if (currentFile) {
@@ -206,8 +339,25 @@ document.addEventListener("DOMContentLoaded", () => {
         imgRgb.src = data.original_image;
         imgDepth.src = data.depth_map_png;
         if (activeColormapLabel) {
-          const selOpt = colormapSelect.options[colormapSelect.selectedIndex];
-          activeColormapLabel.textContent = selOpt ? selOpt.text.split("(")[0].trim() : "Multi-Hue";
+          if (activeView === "3d") {
+            const opt = holoModeSelect ? holoModeSelect.options[holoModeSelect.selectedIndex] : null;
+            activeColormapLabel.textContent = `${opt ? opt.text : "Original RGB"} • Cursor Rotate`;
+          } else {
+            const selOpt = colormapSelect.options[colormapSelect.selectedIndex];
+            activeColormapLabel.textContent = selOpt ? selOpt.text.split("(")[0].trim() : "Multi-Hue";
+          }
+        }
+
+        if (holoHudStatus) {
+          const skyPct = data.sky_coverage !== undefined ? data.sky_coverage : 0;
+          holoHudStatus.textContent =
+            holoViewer && holoViewer.filterSky
+              ? `Sky Masked: ${skyPct}% • Original RGB Hologram`
+              : `Full Scene Filled • Original RGB Hologram`;
+        }
+
+        if (!skipHoloReload && holoViewer && data.hologram_data_png) {
+          holoViewer.loadSceneData(data.original_image, data.hologram_data_png);
         }
 
         // Update Physics Parameters Card
@@ -239,11 +389,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Initial setup & prediction load
+  syncDepthRangeSliders("max");
+  setViewerMode("3d");
   updateDepthScaleBar();
   loadPrediction();
 
-  // 4. Hover Depth Probing & Point Selection
-  function handleProbeHover(relX, relY, showCrosshairs = true) {
+  // 4. Hover Depth Probing & 3D Coordinate Synchronization
+  function handleProbeHover(relX, relY, showCrosshairs = true, syncToHolo = true) {
     if (!currentData) return;
 
     const grid = currentData.probe_grid;
@@ -251,24 +403,47 @@ document.addEventListener("DOMContentLoaded", () => {
     const cols = grid[0].length;
     const rIdx = Math.min(rows - 1, Math.floor(relY * rows));
     const cIdx = Math.min(cols - 1, Math.floor(relX * cols));
-    const dVal = grid[rIdx][cIdx];
+    let dVal = grid[rIdx][cIdx];
+    let isSky = false;
+    let xyzText = "-";
+
+    if (holoViewer) {
+      const q3 = holoViewer.queryCoordAtUV(relX, relY);
+      if (q3) {
+        dVal = q3.depth;
+        isSky = q3.isSky;
+        const [wx, wy, wz] = q3.worldPos;
+        xyzText = `(${wx.toFixed(2)}, ${wy.toFixed(2)}, ${wz.toFixed(2)})`;
+      }
+      if (syncToHolo) {
+        holoViewer.setExternalHover(relX, relY);
+      }
+    }
 
     const pixelX = Math.round(relX * currentData.image_size[0]);
     const pixelY = Math.round(relY * currentData.image_size[1]);
 
     probeCoord.textContent = `${pixelX}, ${pixelY}`;
-    probeVal.textContent = `${dVal.toFixed(2)} (${dVal < 0.35 ? "Near" : dVal < 0.7 ? "Midground" : "Far / Sky"})`;
+    if (probeXyz) probeXyz.textContent = isSky ? "Sky (Infinity)" : xyzText;
+    if (holoFsCoords) {
+      holoFsCoords.textContent = isSky
+        ? `Pixel (${pixelX}, ${pixelY}) • Sky Excluded`
+        : `3D: ${xyzText} • d=${dVal.toFixed(2)}`;
+    }
+    probeVal.textContent = `${dVal.toFixed(2)} (${isSky ? "Sky Excluded" : dVal < 0.35 ? "Near" : dVal < 0.7 ? "Midground" : "Far"})`;
 
-    if (showCrosshairs && crosshairRgb && crosshairDepth) {
+    if (showCrosshairs && crosshairRgb) {
       const xp = `${relX * 100}%`;
       const yp = `${relY * 100}%`;
       crosshairRgb.style.display = "block";
       crosshairRgb.style.left = xp;
       crosshairRgb.style.top = yp;
 
-      crosshairDepth.style.display = "block";
-      crosshairDepth.style.left = xp;
-      crosshairDepth.style.top = yp;
+      if (crosshairDepth) {
+        crosshairDepth.style.display = "block";
+        crosshairDepth.style.left = xp;
+        crosshairDepth.style.top = yp;
+      }
     }
 
     // Update dynamic scale pointers
@@ -284,11 +459,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function handleProbeLeave() {
+  function handleProbeLeave(syncToHolo = true) {
     if (crosshairRgb) crosshairRgb.style.display = "none";
     if (crosshairDepth) crosshairDepth.style.display = "none";
     if (scalePointer) scalePointer.style.display = "none";
     if (probeMiniPointer) probeMiniPointer.style.display = "none";
+    if (syncToHolo && holoViewer) holoViewer.setExternalHover(null, null);
   }
 
   function handlePointSelection(relX, relY) {
@@ -366,6 +542,16 @@ document.addEventListener("DOMContentLoaded", () => {
       allPinB.forEach((p) => (p.style.display = "none"));
       valPointB.textContent = "-";
     }
+
+    if (holoViewer) {
+      holoViewer.setPins(
+        points.map((pt, i) => ({
+          relX: pt.relX,
+          relY: pt.relY,
+          color: i === 0 ? [0.15, 0.45, 1.0] : [0.95, 0.62, 0.08],
+        }))
+      );
+    }
   }
 
   function resetPins() {
@@ -405,12 +591,147 @@ document.addEventListener("DOMContentLoaded", () => {
       });
   }
 
-  // 6. Model & Palette Controls
+  // 6. Model, View Switcher, 3D Hologram & Palette Controls
+  if (tabView3d) tabView3d.addEventListener("click", () => setViewerMode("3d"));
+  if (tabView2d) tabView2d.addEventListener("click", () => setViewerMode("2d"));
+
+  if (btnExpand3d) {
+    btnExpand3d.addEventListener("click", () => setFullscreen3d(!isExpanded3d, true));
+  }
+
+  document.addEventListener("fullscreenchange", () => {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl && isExpanded3d) {
+      setFullscreen3d(false, false);
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isExpanded3d) {
+      setFullscreen3d(false, true);
+    }
+  });
+
+  function applyHoloDisplayMode(modeVal) {
+    if (holoModeSelect) holoModeSelect.value = modeVal;
+    if (holoModeFs) holoModeFs.value = modeVal;
+    if (holoViewer) holoViewer.setOptions({ displayMode: modeVal });
+    if (activeView === "3d" && activeColormapLabel && holoModeSelect) {
+      const opt = holoModeSelect.options[holoModeSelect.selectedIndex];
+      activeColormapLabel.textContent = `${opt ? opt.text : "Original RGB"} • Cursor Rotate`;
+    }
+    if (holoHudHint) {
+      holoHudHint.textContent =
+        modeVal === "pyramid"
+          ? "4-Side Pyramid Hologram active • Place acrylic pyramid at center • Drag to spin"
+          : "Move cursor to rotate • Drag to orbit 360° • Scroll to zoom • Click object to probe (X, Y, Z)";
+    }
+  }
+
+  if (holoModeSelect && holoViewer) {
+    holoModeSelect.addEventListener("change", () => applyHoloDisplayMode(holoModeSelect.value));
+  }
+  if (holoModeFs && holoViewer) {
+    holoModeFs.addEventListener("change", () => applyHoloDisplayMode(holoModeFs.value));
+  }
+
+  if (btnCursorRotate && holoViewer) {
+    btnCursorRotate.addEventListener("click", () => {
+      const next = !holoViewer.followCursor;
+      holoViewer.setOptions({ followCursor: next });
+      btnCursorRotate.classList.toggle("active", next);
+      btnCursorRotate.textContent = next ? "Cursor Rotate: ON" : "Cursor Rotate: OFF";
+    });
+  }
+
+  if (btnFilterSky && holoViewer) {
+    btnFilterSky.addEventListener("click", () => {
+      const next = !holoViewer.filterSky;
+      holoViewer.setOptions({ filterSky: next });
+      btnFilterSky.classList.toggle("active", next);
+      btnFilterSky.textContent = next ? "Hide Sky: ON" : "Hide Sky: OFF";
+      if (holoHudStatus && currentData) {
+        const skyPct = currentData.sky_coverage !== undefined ? currentData.sky_coverage : 0;
+        holoHudStatus.textContent = next
+          ? `Sky Masked: ${skyPct}% • Original RGB Hologram`
+          : `Full Scene Filled • Original RGB Hologram`;
+      }
+    });
+  }
+
+  if (btnAutoSpin && holoViewer) {
+    btnAutoSpin.classList.toggle("active", holoViewer.autoSpin);
+    btnAutoSpin.textContent = holoViewer.autoSpin ? "Auto-Spin: ON" : "Auto-Spin: OFF";
+    btnAutoSpin.addEventListener("click", () => {
+      const next = !holoViewer.autoSpin;
+      holoViewer.setOptions({ autoSpin: next });
+      btnAutoSpin.classList.toggle("active", next);
+      btnAutoSpin.textContent = next ? "Auto-Spin: ON" : "Auto-Spin: OFF";
+    });
+  }
+
+  if (btnResetCam && holoViewer) {
+    btnResetCam.addEventListener("click", () => holoViewer.resetCamera());
+  }
+
+  if (btnSnapshot3d && holoViewer) {
+    btnSnapshot3d.addEventListener("click", () => {
+      const dataUrl = holoViewer.captureSnapshot();
+      if (!dataUrl) return;
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `${currentSampleId || "custom"}_3d_hologram.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+  }
+
+  if (btnExportPly && holoViewer) {
+    btnExportPly.addEventListener("click", () => {
+      const blob = holoViewer.exportPLY();
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${currentSampleId || "custom"}_3d_mesh.ply`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  }
+
+  function syncDepthRangeSliders(changedSlider) {
+    if (!sliderDepthMin || !sliderDepthMax) return;
+    let mn = parseFloat(sliderDepthMin.value);
+    let mx = parseFloat(sliderDepthMax.value);
+    if (mn > mx - 0.08) {
+      if (changedSlider === "min") mn = Math.max(0, mx - 0.08);
+      else mx = Math.min(1, mn + 0.08);
+      sliderDepthMin.value = mn.toFixed(2);
+      sliderDepthMax.value = mx.toFixed(2);
+    }
+    if (valDepthMin) valDepthMin.textContent = mn.toFixed(2);
+    if (valDepthMax) valDepthMax.textContent = mx.toFixed(2);
+    if (holoViewer) holoViewer.setOptions({ depthMin: mn, depthMax: mx });
+  }
+
+  if (sliderDepthMin) sliderDepthMin.addEventListener("input", () => syncDepthRangeSliders("min"));
+  if (sliderDepthMax) sliderDepthMax.addEventListener("input", () => syncDepthRangeSliders("max"));
+  if (sliderRelief) {
+    sliderRelief.addEventListener("input", () => {
+      const r = parseFloat(sliderRelief.value);
+      if (valRelief) valRelief.textContent = `${r.toFixed(2)}×`;
+      if (holoViewer) holoViewer.setOptions({ reliefScale: r });
+    });
+  }
+
   if (modelSelect) modelSelect.addEventListener("change", loadPrediction);
   if (colormapSelect) {
     colormapSelect.addEventListener("change", () => {
       updateDepthScaleBar();
-      loadPrediction();
+      loadPrediction({ skipHoloReload: true });
     });
   }
 
